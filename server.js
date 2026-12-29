@@ -1,6 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const ytDlp = require("yt-dlp-exec");
 
 const PORT = process.env.PORT || 3000;
 
@@ -11,28 +12,47 @@ const mimeTypes = {
   ".json": "application/json; charset=utf-8"
 };
 
+const formatMap = {
+  "1080p": "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+  "720p": "bestvideo[height<=720]+bestaudio/best[height<=720]",
+  "480p": "bestvideo[height<=480]+bestaudio/best[height<=480]",
+  "mp3": "bestaudio/best"
+};
+
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/download") {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
+    req.on("end", async () => {
       try {
         const { url, quality } = JSON.parse(body || "{}");
         if (!url) {
-          res.writeHead(400, { "Content-Type": "application/json" });
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
           return res.end(JSON.stringify({ error: "URL eksik." }));
         }
-        // Buraya gerçek çözümleyici/extractor mantığı bağlanmalı;
-        // harici paket kurmadan tek başına indirme garantisi yoktur.
-        res.writeHead(501, { "Content-Type": "application/json" });
-        res.end(
+
+        const info = await ytDlp(url, {
+          dumpSingleJson: true,
+          noCheckCertificates: true,
+          noWarnings: true,
+          format: formatMap[quality] || formatMap["720p"]
+        });
+
+        const downloadUrl = info.url || (Array.isArray(info.formats) ? info.formats.slice(-1)[0]?.url : "");
+        if (!downloadUrl) {
+          res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+          return res.end(JSON.stringify({ error: "İndirme bağlantısı bulunamadı." }));
+        }
+
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ downloadUrl }));
+      } catch {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(
           JSON.stringify({
-            error: `Extractor bağlı değil (${quality}). Sunucuya indirme motoru eklenmeli.`
+            error: "Video çözülemedi. Sunucuda yt-dlp/ffmpeg eksik veya platform engelledi."
           })
         );
-      } catch {
-        res.writeHead(400, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Geçersiz istek." }));
       }
     });
     return;
