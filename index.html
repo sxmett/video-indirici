@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video İndirici</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+    .app { width: 100%; max-width: 420px; background: #1e293b; border: 1px solid #334155; border-radius: 18px; padding: 20px; }
+    h1 { font-size: 1.3rem; margin-bottom: 14px; }
+    .row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid #334155; background: #0f172a; color: #fff; }
+    button { border: none; border-radius: 12px; font-weight: 600; cursor: pointer; }
+    .paste { padding: 0 14px; background: #334155; color: #fff; }
+    .qualities { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+    .q { padding: 10px; background: #0f172a; color: #94a3b8; border: 1px solid #334155; }
+    .q.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .go { width: 100%; padding: 14px; background: #3b82f6; color: #fff; font-size: 1rem; }
+    .status { margin-top: 12px; font-size: 0.9rem; color: #cbd5e1; min-height: 22px; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Video İndirici</h1>
+    <div class="row">
+      <input id="url" type="url" placeholder="Instagram, X veya TikTok linki" />
+      <button class="paste" id="paste">Yapıştır</button>
+    </div>
+
+    <div class="qualities" id="qualities">
+      <button class="q active" data-q="1080p">1080p</button>
+      <button class="q" data-q="720p">720p</button>
+      <button class="q" data-q="480p">480p</button>
+      <button class="q" data-q="mp3">MP3</button>
+    </div>
+
+    <button class="go" id="go">İndir</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+
+    let quality = "1080p";
+    const statusEl = document.getElementById("status");
+    const urlEl = document.getElementById("url");
+
+    document.querySelectorAll(".q").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".q").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        quality = btn.dataset.q;
+      });
+    });
+
+    document.getElementById("paste").addEventListener("click", async () => {
+      try {
+        urlEl.value = await navigator.clipboard.readText();
+        statusEl.textContent = "Bağlantı yapıştırıldı.";
+      } catch {
+        statusEl.textContent = "Pano izni yok, elle yapıştır.";
+      }
+    });
+
+    document.getElementById("go").addEventListener("click", async () => {
+      const url = urlEl.value.trim();
+      if (!url) {
+        statusEl.textContent = "Önce bir bağlantı yapıştır.";
+        return;
+      }
+      statusEl.textContent = "Bağlantı işleniyor...";
+      try {
+        const res = await fetch("/api/download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, quality })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.downloadUrl) {
+          statusEl.textContent = data.error || "Video alınamadı.";
+          return;
+        }
+        statusEl.textContent = "İndirme bağlantısı hazır, açılıyor...";
+        window.open(data.downloadUrl, "_blank");
+      } catch {
+        statusEl.textContent = "Sunucuya ulaşılamadı.";
+      }
+    });
+  </script>
+</body>
+</html>
